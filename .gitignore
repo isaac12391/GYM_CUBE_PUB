@@ -1,0 +1,59 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+secrets/
+credentials/
+.ssh/
+*.pem
+*.key
+*.ppk
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+known_hosts
+
+# Local runtime data and logs
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+*.bak
+
+# Build and test output
+build/
+dist/
+htmlcov/
+.coverage
+
+# Automated test files
+tests/
+test_*.py
+*_test.py
+
+# Operating-system and machine-specific IDE files
+.DS_Store
+Thumbs.db
+.vscode/settings.json
+.vscode/tasks.json
+*.code-workspace
+
+# Local-only project artifacts
+/pi/
+/deploy-command.txt
+/deploy-to-pi.ps1
+/PRODUCT_REVIEW.md
+/page-renders/
+*.md
+*.MD
