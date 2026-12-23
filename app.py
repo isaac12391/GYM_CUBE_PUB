@@ -1,6 +1,7 @@
 import time
 import logging
 import sqlite3
+import os
 from datetime import datetime
 from queue import Empty, SimpleQueue
 
@@ -16,6 +17,7 @@ from pages.notification import WorkoutStartedNotification
 from typography import FONT_SIZES, FontSettings, ui_font, using_font_settings
 from ui import MenuButton, ModalMenu, UI
 from wifi import WifiMonitor
+from update_supervisor import HealthReporter, INSTALL_EXIT
 
 try:
     from gpiozero import Button, LED
@@ -76,6 +78,8 @@ class GymLogger(UI):
         self.display = self.screen
         self.reference_canvas = None
         self.modal_visible = False
+        self.update_requested = False
+        self.update_health = HealthReporter()
         with using_font_settings(self.font_settings):
             if enable_gpio and Button is not None:
                 self.battery = BatteryMonitor()
@@ -95,6 +99,13 @@ class GymLogger(UI):
             self.resume_menu.open(self.resume_prompt_session[1])
         if enable_gpio:
             self.setup_buttons()
+        update_notice = os.environ.get("GYM_CUBE_UPDATE_NOTICE")
+        if self.update_health.trial:
+            self.go_to("updates")
+            self.pages["updates"].show_trial()
+        elif update_notice:
+            self.go_to("updates")
+            self.pages["updates"].show("Update status", update_notice)
 
     def cycle_font_size(self):
         sizes = tuple(FONT_SIZES)
@@ -623,7 +634,7 @@ class GymLogger(UI):
         self.modal_visible = False
         self.screen.fill(BACKGROUND)
         self.pages[self.page].draw()
-        if self.resume_prompt_session is not None:
+        if self.resume_prompt_session is not None and not self.update_health.trial:
             self.draw_resume_prompt()
         if self.toast_text and time.time() < self.toast_until:
             if self.workout_notification:
@@ -705,6 +716,8 @@ class GymLogger(UI):
                 for event in pygame.event.get():
                     if event.type == pygame.QUIT:
                         running = False
+                    elif self.update_health.trial:
+                        continue
                     elif self.sleeping:
                         continue
                     elif event.type == pygame.KEYDOWN and event.key in keys:
@@ -743,7 +756,8 @@ class GymLogger(UI):
                         key = self.button_events.get_nowait()
                     except Empty:
                         break
-                    self.handle_gpio_event(key)
+                    if not self.update_health.trial:
+                        self.handle_gpio_event(key)
                 if self.sleeping:
                     if self.page == "rest" and time.time() >= self.rest_end:
                         self.pages["rest"].activate()
@@ -751,6 +765,13 @@ class GymLogger(UI):
                 else:
                     self.repeat_adjustments()
                     self.draw()
+                    if self.update_health.tick(self.db.unit):
+                        self.pages["updates"].show("Update complete", "Update verified successfully")
+                        self.go_to("updates")
                     self.clock.tick(30)
+                if self.update_requested:
+                    running = False
         finally:
             self.close()
+        if self.update_requested:
+            raise SystemExit(INSTALL_EXIT)

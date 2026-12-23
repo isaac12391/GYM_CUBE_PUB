@@ -35,7 +35,8 @@ class SettingsPage(ReferencePage):
             self.app.pages["wifi"].begin()
             self.app.go_to("wifi")
         elif selected == 1:
-            self.app.say("Updates coming soon")
+            self.app.go_to("updates")
+            self.app.pages["updates"].begin()
         elif selected == 2:
             self.app.say("GYM CUBE - PiTFT")
         elif selected == 3:

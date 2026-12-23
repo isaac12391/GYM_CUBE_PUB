@@ -13,6 +13,7 @@ from pages.workout import HistorySetPage, WorkoutPage
 from pages.workout_builder import WorkoutBuilderPage
 from pages.workouts import WorkoutsPage
 from pages.wifi import WifiPage
+from pages.updates import UpdatesPage
 
 
 def create_pages(app):
@@ -31,6 +32,7 @@ def create_pages(app):
         "history": HistoryPage(app),
         "settings": SettingsPage(app),
         "wifi": WifiPage(app),
+        "updates": UpdatesPage(app),
         "system_settings": SystemSettingsPage(app),
         "superset_plans": SupersetPlansPage(app),
         "supersets": SupersetsPage(app),
