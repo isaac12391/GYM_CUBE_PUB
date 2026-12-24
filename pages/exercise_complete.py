@@ -5,6 +5,7 @@ import pygame
 from config import HOME_BACKGROUND, WHITE
 from pages.base import SetFlowPage
 from typography import text_font
+from ui import MenuButton, ModalMenu
 
 
 class ExerciseCompletePage(SetFlowPage):
@@ -17,6 +18,20 @@ class ExerciseCompletePage(SetFlowPage):
         self.change_font = text_font("caption")
         self.current_sets = []
         self.previous_sets = []
+        self.completion_menu = ModalMenu(self, "Workout complete?", (
+            MenuButton("Add Exercises", self.add_exercises),
+            MenuButton("Finish Workout", self.app.finish),
+        ), vertical=True)
+
+    def add_exercises(self):
+        self.app.show_exercises()
+        self.app.pages["exercises"].open_add_categories()
+
+    def repeat_target(self):
+        return self.completion_menu if self.completion_menu.is_open else self
+
+    def cancel_input(self):
+        self.completion_menu.close()
 
     def refresh(self):
         app = self.app
@@ -38,11 +53,14 @@ class ExerciseCompletePage(SetFlowPage):
             self.app.add_set()
         elif not any(self.app.pending_exercises(group)
                      for group in self.app.workout_groups()):
-            self.app.finish()
+            self.app.prompt_workout_completion()
         else:
             self.app.show_exercises()
 
     def navigate(self, key):
+        if self.completion_menu.is_open:
+            self.completion_menu.navigate(key)
+            return
         if key in ("1", "2"):
             return
         if key in ("3", "4"):
@@ -52,6 +70,12 @@ class ExerciseCompletePage(SetFlowPage):
             self.app.show_exercises()
         else:
             super().navigate(key)
+
+    def click(self, position):
+        if self.completion_menu.is_open:
+            self.completion_menu.click(position)
+        else:
+            super().click(position)
 
     @staticmethod
     def format_number(value):
@@ -96,6 +120,7 @@ class ExerciseCompletePage(SetFlowPage):
                                  app.unit if index > 1 else "")
 
         self.draw_footer(("", "", "Add Set", "SELECT"), disabled=(0, 1))
+        self.completion_menu.draw("")
         self.present()
 
     def draw_change(self, x, y, change, unit):

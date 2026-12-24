@@ -10,7 +10,7 @@ from ui import ListModal, MenuButton, ModalMenu, TapHoldButton
 
 class CompletePage(SetFlowPage):
     ranges = ("Last 6 Sessions", "Last 12 Sessions", "Last 24 Sessions", "All Time")
-    primary_footer_labels = (*SetFlowPage.primary_footer_labels, "MENU/HOME")
+    primary_footer_labels = (*SetFlowPage.primary_footer_labels, "MENU/HOME", "HOME")
 
     def __init__(self, app):
         super().__init__(app)
@@ -27,8 +27,6 @@ class CompletePage(SetFlowPage):
         self.view = "summary"
         self.range_modal = ListModal(self, "Chart Range", self.ranges, self.set_range)
         self.menu = ModalMenu(self, "Workout Menu", (
-            MenuButton("Home", lambda: self.app.go_to("home")),
-            MenuButton("Previous", self.show_summary),
             MenuButton("Volume", lambda: self.set_metric(1)),
             MenuButton("Max Weight", lambda: self.set_metric(2)),
         ), vertical=True)
@@ -133,10 +131,10 @@ class CompletePage(SetFlowPage):
             self.browse_exercises(-1)
         elif self.view == "chart" and key in ("2", "DOWN", "RIGHT"):
             self.browse_exercises(1)
-        elif key == "SELECT" or (key == "3" and self.view == "chart"):
+        elif key in ("SELECT", "3"):
             self.activate()
         elif key == "4" and self.view == "summary":
-            self.show_chart()
+            self.app.go_to("home")
         elif key == "4" and self.view == "chart":
             self.menu.open()
         elif key == "BACK":
@@ -180,27 +178,27 @@ class CompletePage(SetFlowPage):
         if self.menu.is_open:
             self.draw_metric_selection()
         self.range_modal.draw()
+        if self.range_modal.is_open:
+            _, rows = self.range_modal.list_layout()
+            row = self.range_index - self.range_modal.scroll
+            if 0 <= row < len(rows):
+                self.draw_selection_tick(rows[row])
         self.present()
 
-    def metric_badge_rect(self):
-        button = self.menu.button_rect(1 + self.metric_index)
-        rect = pygame.Rect(0, 0, 142, 42)
-        rect.midright = (button.right * 3 - 18, button.centery * 3)
-        return rect
-
     def draw_metric_selection(self):
-        rect = self.metric_badge_rect()
-        pygame.draw.rect(self.canvas, (5, 65, 75), rect, border_radius=20)
-        pygame.draw.rect(self.canvas, self.accent, rect, 3, border_radius=20)
-        self.fitted_text("SELECTED", self.small_font, WHITE, rect.inflate(-10, -2),
-                         centered=True)
+        self.draw_selection_tick(self.menu.button_rect(self.metric_index - 1))
+
+    def draw_selection_tick(self, button):
+        rect = pygame.Rect(0, 0, 72, 72)
+        rect.midright = (button.right * 3 - 18, button.centery * 3)
+        self.draw_footer_content("SELECT", rect, self.success)
 
     def draw_summary(self):
         self.draw_frame("Workout Complete")
         if not self.sessions:
             self.fitted_text("No completed workouts", self.detail_font, self.muted,
                              pygame.Rect(30, 250, 900, 70), centered=True)
-            self.draw_footer(("", "", "", "CHART"), disabled=(0, 1, 2))
+            self.draw_footer(("", "", "CHART", "HOME"), disabled=(0, 1))
             return
         session = self.sessions[self.session_index]
         previous = (self.sessions[self.session_index + 1]
@@ -226,7 +224,7 @@ class CompletePage(SetFlowPage):
                     delta = session[index + 3] - previous[index + 3]
                     suffix = f" {self.app.unit}" if index == 3 else ""
                 self.draw_delta(delta, suffix, pygame.Rect(x - 210, y + 115, 335, 50))
-        self.draw_footer(("", "", "", "CHART"), disabled=(0, 1, 2))
+        self.draw_footer(("", "", "CHART", "HOME"), disabled=(0, 1))
 
     def draw_delta(self, delta, suffix, rect):
         if delta == 0:

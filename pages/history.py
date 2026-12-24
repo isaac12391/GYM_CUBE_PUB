@@ -40,7 +40,7 @@ class HistoryPage(ReferencePage):
         ), vertical=True)
         self.delete_menu = ModalMenu(self, "Delete workout?", (
             MenuButton("No"),
-            MenuButton("Yes", self.delete_selected_session, "destructive"),
+            MenuButton("Yes", self.delete_selected_session),
         ), vertical=True)
         self.menu_button = TapHoldButton(self.open_workout_menu, self._back)
         self.press_source = None

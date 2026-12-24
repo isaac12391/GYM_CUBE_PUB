@@ -366,6 +366,12 @@ class GymDatabase:
             "WHERE finished IS NULL ORDER BY id DESC LIMIT 1"
         ).fetchone()
 
+    def unfinished_sessions(self):
+        return self._connection.execute(
+            "SELECT id, workout, started FROM sessions "
+            "WHERE finished IS NULL ORDER BY id DESC"
+        ).fetchall()
+
     def session_sets(self, session_id, unit=None):
         weight = "weight" if unit is None else self._weight_expression(unit)
         return self._connection.execute(

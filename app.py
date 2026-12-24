@@ -358,8 +358,10 @@ class GymLogger(UI):
             self.go_to("home")
             self.say("Workout ended and saved")
 
-    def continue_unfinished_workout(self):
-        session_id, plan, started = self.resume_prompt_session
+    def continue_unfinished_workout(self, session=None):
+        session_id, plan, started = (
+            self.resume_prompt_session if session is None else session
+        )
         snapshot = self.db.session_workout(session_id)
         if snapshot is None:
             self.inform("Workout", f"Cannot resume {plan}")
@@ -408,7 +410,7 @@ class GymLogger(UI):
         if not self.exercises():
             self.go_to("exercises")
             return
-        self.finish()
+        self.prompt_workout_completion()
 
     def save_set(self):
         name = self.exercise_data()[0]
@@ -459,7 +461,12 @@ class GymLogger(UI):
             if self.pending_exercises(group):
                 self.start_group(group)
                 return
-        self.finish()
+        self.prompt_workout_completion()
+
+    def prompt_workout_completion(self):
+        if self.page != "exercise_complete":
+            self.go_to("exercise_complete")
+        self.pages["exercise_complete"].completion_menu.open()
 
     def add_set(self):
         name = self.exercise_data()[0]
@@ -490,7 +497,7 @@ class GymLogger(UI):
         elif any(self.pending_exercises(group) for group in self.workout_groups()):
             self.show_exercises()
         else:
-            self.finish("complete")
+            self.prompt_workout_completion()
 
     def show_exercises(self):
         selected = self.workout_groups().index(self.exercise_group())
@@ -712,7 +719,7 @@ class GymLogger(UI):
                              (body.x + 3 * scale, body.y + 3 * scale,
                               round(18 * scale * max(0, min(level, 100)) / 100), 6 * scale))
         if charging:
-            pygame.draw.polygon(surface, WHITE, [
+            pygame.draw.polygon(surface, (238, 88, 75), [
                 (body.x + 13 * scale, body.y + 3 * scale),
                 (body.x + 10 * scale, body.y + 6 * scale),
                 (body.x + 12 * scale, body.y + 6 * scale),

@@ -27,6 +27,7 @@ class ExercisesPage(ReferencePage):
             MenuButton("Substitute Exercise", self.open_substitute_picker),
             MenuButton("Add Exercise", self.open_add_categories),
             MenuButton("Start Timer", self.start_timer),
+            MenuButton("Finish Workout", self.open_finish_menu),
             MenuButton("Remove Exercise", self.remove_selected_exercise, "destructive"),
         ), vertical=True)
         self.finish_menu = ModalMenu(self, "Finish workout?", (
@@ -98,6 +99,7 @@ class ExercisesPage(ReferencePage):
             MenuButton("Add Exercise", self.open_add_categories),
             MenuButton("Start Timer", self.start_timer),
             *((MenuButton("Edit Sets", self.open_logged_sets),) if logged_sets else ()),
+            MenuButton("Finish Workout", self.open_finish_menu),
             MenuButton("Remove Exercise", self.remove_selected_exercise, "destructive",
                        enabled=exercise_index is not None),
         )
