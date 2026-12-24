@@ -26,6 +26,7 @@ class WorkoutPage(SetFlowPage):
         self.editing_set = None
         self.edit_return_values = None
         self.edit_original_values = None
+        self.edit_return_page = "exercises"
 
     @property
     def exercise(self):
@@ -55,6 +56,7 @@ class WorkoutPage(SetFlowPage):
         self.editing_set = None
         self.edit_return_values = None
         self.edit_original_values = None
+        self.edit_return_page = "exercises"
         self.active_field = "reps"
         previous = self.app.exercise_values.get(self.app.exercise_index)
         self.previous_weight = previous[0] if previous is not None else self.app.weight
@@ -66,10 +68,11 @@ class WorkoutPage(SetFlowPage):
             if self.app.session_id is not None else []
         )
 
-    def begin_edit(self, set_id, number, weight, reps):
+    def begin_edit(self, set_id, number, weight, reps, *, return_page="exercises"):
         self.editing_set = (set_id, number)
         self.edit_return_values = (self.app.weight, self.app.reps)
         self.edit_original_values = (weight, reps)
+        self.edit_return_page = return_page
         self.app.weight = weight
         self.app.reps = reps
 
@@ -88,7 +91,7 @@ class WorkoutPage(SetFlowPage):
             )
         except (sqlite3.Error, ValueError):
             logging.exception("Could not update workout set")
-            app.say("Could not save set")
+            app.inform("Workout", "Could not save set")
             return
         app.volume = sum(set_weight * set_reps for _, _, set_weight, set_reps in sets)
         latest = next((set_weight, set_reps)
@@ -99,7 +102,13 @@ class WorkoutPage(SetFlowPage):
         self.editing_set = None
         self.edit_return_values = None
         self.edit_original_values = None
-        app.show_exercises()
+        self.return_from_edit()
+
+    def return_from_edit(self):
+        if self.edit_return_page == "rest":
+            self.app.go_to("rest")
+        else:
+            self.app.show_exercises()
 
     def activate(self):
         if self.active_field == "reps" and self.exercise.kind != "reps_only":
@@ -132,7 +141,7 @@ class WorkoutPage(SetFlowPage):
         self.editing_set = None
         self.edit_return_values = None
         self.edit_original_values = None
-        self.app.show_exercises()
+        self.return_from_edit()
 
     def adjust_active_field(self, direction):
         if self.active_field == "reps":
@@ -280,7 +289,7 @@ class HistorySetPage(WorkoutPage):
             )
         except (sqlite3.Error, ValueError):
             logging.exception("Could not update history set")
-            self.app.say("Could not save set")
+            self.app.inform("Workout", "Could not save set")
             return
         self.app.pages["history"].return_from_edit()
 

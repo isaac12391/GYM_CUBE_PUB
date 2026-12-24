@@ -33,7 +33,7 @@ class WorkoutsPage(ReferencePage):
         if self.items():
             self.app.start(self.items()[self.app.selected])
         else:
-            self.app.say("Create a workout first")
+            self.app.inform("Workout", "Create a workout first")
 
     def navigate(self, key):
         super().navigate({"1": "UP", "2": "DOWN", "3": "SELECT", "4": "BACK"}.get(key, key))

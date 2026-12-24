@@ -8,6 +8,10 @@ from typography import LIST_TEXT_PADDING
 from ui import MenuButton, ModalMenu
 
 
+DESTRUCTIVE = (224, 109, 102)
+DESTRUCTIVE_FILL = (72, 27, 30)
+
+
 class SettingsPage(ReferencePage):
     def __init__(self, app):
         super().__init__(app)
@@ -38,7 +42,7 @@ class SettingsPage(ReferencePage):
             self.app.go_to("updates")
             self.app.pages["updates"].begin()
         elif selected == 2:
-            self.app.say("GYM CUBE - PiTFT")
+            self.app.inform("About", "GYM CUBE - PiTFT")
         elif selected == 3:
             self.app.go_to("system_settings")
         else:
@@ -72,13 +76,21 @@ class SettingsPage(ReferencePage):
         for index, row in rows:
             rect = pygame.Rect(row.x * 3, row.y * 3, row.width * 3, row.height * 3)
             selected = index == self.app.selected
-            fill = HOME_BLUE if selected else HOME_TILE
-            self.draw_selection_card(rect, selected)
+            destructive = index == 4
+            if destructive:
+                fill = DESTRUCTIVE_FILL if selected else HOME_TILE
+                color = DESTRUCTIVE
+                self.panel(rect, fill, DESTRUCTIVE, radius=24,
+                           width=6 if selected else 3)
+            else:
+                fill = HOME_BLUE if selected else HOME_TILE
+                color = self.accent if selected else WHITE
+                self.draw_selection_card(rect, selected)
             self.draw_icon(index, (rect.x + LIST_TEXT_PADDING + 54, rect.centery),
-                           self.accent if selected else WHITE, fill)
-            self.text(self.items()[index], self.label_font, WHITE,
+                           color, fill)
+            self.text(self.items()[index], self.label_font, DESTRUCTIVE if destructive else WHITE,
                       (rect.x + 216, rect.centery - self.label_font.get_height() // 2))
-            self.draw_list_chevron(rect)
+            self.draw_list_chevron(rect, DESTRUCTIVE if destructive else WHITE)
 
         self.draw_list_scroll_indicators(rows, len(self.items()), 39, 205)
         for index, label in enumerate(("UP", "DOWN", "SELECT", "HOME")):
@@ -152,8 +164,8 @@ class SystemSettingsPage(SettingsListPage):
         elif app.selected == 1:
             app.cycle_rest_length()
         elif app.selected == 2:
-            app.say("Up / Down / Select / Back")
+            app.inform("Button controls", "Up / Down / Select / Back")
         elif app.selected == 3:
-            app.say("GYM CUBE - PiTFT")
+            app.inform("About", "GYM CUBE - PiTFT")
         else:
             app.cycle_font_size()

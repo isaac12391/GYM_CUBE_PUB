@@ -84,10 +84,13 @@ class WifiPage(SettingsPage):
         self.busy = False
         if not success:
             self.status = result
+            self.app.inform("Wi-Fi", self.status)
         elif self.mode == "list":
             self.networks = result
             self.app.selected = 0
             self.status = "" if result else "No Wi-Fi networks found"
+            if not result:
+                self.app.inform("Wi-Fi", self.status)
         else:
             self.password = ""
             self.status = "Connected"
@@ -133,6 +136,7 @@ class WifiPage(SettingsPage):
             self.password += self.character_sets[self.charset][self.character]
         else:
             self.status = "Password is limited to 64 characters"
+            self.app.inform("Wi-Fi", self.status)
 
     def delete_character(self):
         self.password = self.password[:-1]
@@ -145,9 +149,11 @@ class WifiPage(SettingsPage):
             return
         if "802.1X" in self.network.security:
             self.status = "Enterprise Wi-Fi is not supported"
+            self.app.inform("Wi-Fi", self.status)
             return
         if self.network.security and not self.password:
             self.status = "Enter a password first"
+            self.app.inform("Wi-Fi", self.status)
             return
         self.status = "Connecting..."
         self.start_job(connect_network, self.network, self.password)

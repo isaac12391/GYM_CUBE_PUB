@@ -5,11 +5,12 @@ from queue import Empty, SimpleQueue
 
 import pygame
 
-from config import WHITE
+from config import BLUE, WHITE
 from pages.base import ReferencePage
-from ui import MenuButton, ModalMenu
+from typography import LIST_TEXT_PADDING
+from ui import InfoModal, MenuButton, ModalMenu, draw_modal_label, draw_modal_row
 from update_supervisor import UpdateError, read_version
-from updater import APP_ROOT, latest_release, queue_install, stage_release
+from updater import APP_ROOT, DownloadProgress, latest_release, queue_install, stage_release
 
 
 class UpdatesPage(ReferencePage):
@@ -21,27 +22,34 @@ class UpdatesPage(ReferencePage):
         self.results = SimpleQueue()
         self.busy = False
         self.release = None
+        self.download_progress = None
         self.version = read_version(APP_ROOT)
-        self.menu = ModalMenu(self, "Updates", (MenuButton("Check for updates", self.begin),),
-                              vertical=True)
+        self.info = InfoModal(self, "Updates")
+        self.menu = ModalMenu(self, "Updates", (
+            MenuButton("Cancel"),
+            MenuButton("Update and reboot", self.install),
+        ), vertical=True)
 
     def show(self, title, message):
         self.busy = False
-        self.menu.title = title
-        self.menu.buttons = (MenuButton(message),)
-        self.menu.open()
+        self.download_progress = None
+        self.menu.close()
+        self.info.title = title
+        self.info.open(message)
 
     def show_trial(self):
         self.busy = True
-        self.menu.title = "Verifying update"
-        self.menu.buttons = (MenuButton("Checking startup...", enabled=False),)
-        self.menu.open("Please keep the Pi powered")
+        self.download_progress = None
+        self.menu.close()
+        self.info.title = "Verifying update"
+        self.info.open("Checking startup...", "Please keep the Pi powered", dismissible=False)
 
     def start_job(self, operation):
         self.busy = True
-        self.menu.title = "Updating"
-        self.menu.buttons = (MenuButton("Checking for updates...", enabled=False),)
-        self.menu.open("Please keep the Pi powered")
+        self.download_progress = None
+        self.menu.close()
+        self.info.title = "Updating"
+        self.info.open("Checking for updates...", "Please keep the Pi powered", dismissible=False)
         results = self.results
 
         def run():
@@ -77,8 +85,9 @@ class UpdatesPage(ReferencePage):
         results = self.results
 
         self.start_job(lambda: stage_release(
-            release, lambda text: results.put(("progress", text))))
-        self.menu.buttons = (MenuButton("Downloading...", enabled=False),)
+            release, lambda progress: results.put(("progress", progress))))
+        self.info.summary = "Downloading..."
+        self.download_progress = DownloadProgress(0, None)
 
     def update_result(self):
         while True:
@@ -87,25 +96,29 @@ class UpdatesPage(ReferencePage):
             except Empty:
                 return
             if kind == "progress":
-                self.menu.buttons = (MenuButton(value, enabled=False),)
+                self.download_progress = value if isinstance(value, DownloadProgress) else None
+                self.info.summary = "Downloading..." if self.download_progress is not None else value
             elif kind == "error":
                 self.show("Update unavailable", value)
             elif not self.busy:
                 continue
             elif isinstance(value, Path):
+                self.download_progress = None
                 try:
                     queue_install(value)
                 except (UpdateError, OSError) as error:
                     logging.exception("Could not request update installation")
                     self.show("Update not installed", str(error))
                 else:
-                    self.menu.buttons = (MenuButton("Backing up and rebooting...", enabled=False),)
+                    self.info.summary = "Backing up and rebooting..."
                     self.app.update_requested = True
             elif value is None:
                 self.show("Updates", "You're up to date")
             else:
                 self.busy = False
+                self.download_progress = None
                 self.release = value
+                self.info.close()
                 self.menu.title = f"Version {value.version}"
                 self.menu.buttons = (
                     MenuButton("Cancel"),
@@ -116,7 +129,9 @@ class UpdatesPage(ReferencePage):
     def navigate(self, key):
         if self.busy:
             return
-        if self.menu.is_open:
+        if self.info.is_open:
+            self.info.navigate(key)
+        elif self.menu.is_open:
             self.menu.navigate(key)
         elif key in ("SELECT", "3"):
             self.begin()
@@ -126,7 +141,9 @@ class UpdatesPage(ReferencePage):
     def click(self, position):
         if self.busy:
             return
-        if self.menu.is_open:
+        if self.info.is_open:
+            self.info.click(position)
+        elif self.menu.is_open:
             self.menu.click(position)
         elif self.shortcut_rect(2).collidepoint(position):
             self.begin()
@@ -134,7 +151,32 @@ class UpdatesPage(ReferencePage):
             self.app.go_to("settings")
 
     def repeat_target(self):
+        if self.info.is_open:
+            return self.info
         return self.menu if self.menu.is_open else self
+
+    def draw_download_progress(self):
+        progress = self.download_progress
+        if progress is None or not self.info.is_open:
+            return
+        row = self.info.summary_rect()
+        rect = pygame.Rect(row.x * 3, row.y * 3, row.width * 3, row.height * 3)
+        draw_modal_row(self, rect, False)
+        inner = rect.inflate(-6, -6)
+        fill = pygame.Surface(inner.size, pygame.SRCALPHA)
+        pygame.draw.rect(fill, BLUE, fill.get_rect(), border_radius=27)
+        if progress.total is None:
+            phase = pygame.time.get_ticks() % 2400 / 1200
+            start = round((1 - abs(1 - phase)) * inner.width * 0.75)
+            width = round(inner.width * 0.25)
+        else:
+            start = 0
+            width = round(inner.width * min(1, max(0, progress.received / progress.total)))
+        if width:
+            self.canvas.blit(fill, (inner.x + start, inner.y),
+                             pygame.Rect(start, 0, width, inner.height))
+        draw_modal_label(self, "Downloading...", self.info.summary_font, WHITE, rect,
+                         rect.x + LIST_TEXT_PADDING, rect.width - 2 * LIST_TEXT_PADDING)
 
     def draw(self):
         self.update_result()
@@ -147,4 +189,6 @@ class UpdatesPage(ReferencePage):
             self.draw_footer_panel(label, rect)
             self.draw_footer_content(label, rect, WHITE)
         self.menu.draw(self.menu.subtitle)
+        self.info.draw()
+        self.draw_download_progress()
         self.present()

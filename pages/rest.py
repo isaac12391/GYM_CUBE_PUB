@@ -1,4 +1,6 @@
+import logging
 import math
+import sqlite3
 import time
 
 import pygame
@@ -21,7 +23,27 @@ class RestPage(SetFlowPage):
         self.manual_selection = None
 
     def items(self):
-        return ["", "-15 s", "+15 s", "Skip"]
+        return ["" if self.manual_selection is not None else "Previous",
+                "-15 s", "+15 s", "Skip"]
+
+    def edit_previous_set(self):
+        if self.manual_selection is not None:
+            return
+        app = self.app
+        try:
+            if app.session_id is None:
+                raise ValueError("No active workout session")
+            sets = app.db.session_exercise_sets(
+                app.session_id, app.exercise_data().name, app.unit
+            )
+            if not sets:
+                raise ValueError("No completed set to edit")
+        except (sqlite3.Error, ValueError):
+            logging.exception("Could not load previous workout set")
+            app.inform("Workout", "Could not load previous set")
+            return
+        app.go_to("workout")
+        app.pages["workout"].begin_edit(*sets[-1], return_page="rest")
 
     def draw_footer_content(self, label, rect, color):
         if label not in ("-", "+"):
@@ -54,7 +76,9 @@ class RestPage(SetFlowPage):
             self.app.next_set()
 
     def navigate(self, key):
-        if key in ("2", "DOWN", "LEFT"):
+        if key == "1":
+            self.edit_previous_set()
+        elif key in ("2", "DOWN", "LEFT"):
             self.app.rest_end = max(time.time(), self.app.rest_end - 15)
         elif key in ("3", "UP", "RIGHT"):
             self.app.rest_end = max(time.time(), self.app.rest_end) + 15
@@ -74,7 +98,7 @@ class RestPage(SetFlowPage):
             self.draw_flow_frame(None, None, show_exercise_name=False)
             self.fitted_text("Timer", self.title_font, WHITE, self.header_rect(24, 780, 63))
         else:
-            self.draw_flow_frame(None, None, wrap_exercise_name=True)
+            self.draw_flow_frame(None, None)
         center = (210, 360)
         radius = 194
         pygame.draw.circle(self.canvas, self.border, center, radius, 26)
@@ -125,5 +149,8 @@ class RestPage(SetFlowPage):
                          centered=True)
         self.fitted_text(next_label, self.next_font, self.muted,
                          pygame.Rect(416, 394, 520, 70), centered=True)
-        self.draw_footer(("", "-", "+", "Skip"), disabled=(0,))
+        self.draw_footer(
+            ("" if manual else "BACK", "-", "+", "Skip"),
+            disabled=(0,) if manual else (),
+        )
         self.present()

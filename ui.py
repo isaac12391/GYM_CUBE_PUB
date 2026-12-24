@@ -129,6 +129,13 @@ def draw_modal_panel(page, rect):
     page.panel(rect, (7, 16, 20), page.accent, radius=42, width=6)
 
 
+def draw_modal_backdrop(page):
+    page.app.modal_visible = True
+    shade = pygame.Surface(page.canvas.get_size(), pygame.SRCALPHA)
+    shade.fill((0, 0, 0, 190))
+    page.canvas.blit(shade, (0, 0))
+
+
 def draw_modal_row(page, rect, selected, destructive=False, success=False):
     if selected and destructive:
         fill = (72, 27, 30)
@@ -148,6 +155,80 @@ class MenuButton:
     on_select: Optional[Callable[[], None]] = None
     kind: str = "normal"
     enabled: bool = True
+
+
+class InfoModal:
+    """A title and summary with acknowledgment controls, not selectable items."""
+
+    repeat_keys = ()
+
+    def __init__(self, page, title):
+        self.page = page
+        self.title = title
+        self.summary = ""
+        self.subtitle = ""
+        self.dismissible = True
+        self.is_open = False
+        self.title_font = text_font("title")
+        self.subtitle_font = text_font("caption")
+        self.summary_font = text_font("primary")
+
+    def open(self, summary, subtitle="", dismissible=True):
+        self.summary = summary
+        self.subtitle = subtitle
+        self.dismissible = dismissible
+        self.is_open = True
+
+    def close(self):
+        self.is_open = False
+
+    def layout(self):
+        panel, rows, _ = modal_list_layout(
+            (self.summary,), self.summary_font, 260 * 3 - 2 * LIST_TEXT_PADDING,
+            0, 0, header=bool(self.title or self.subtitle), subtitle=bool(self.subtitle))
+        return panel, rows[0]
+
+    def panel_rect(self):
+        return self.layout()[0]
+
+    def summary_rect(self):
+        return self.layout()[1]
+
+    def footer_rect(self, index):
+        panel = self.panel_rect()
+        return pygame.Rect(30 + index * 65, panel.bottom - 30, 60, 24)
+
+    def navigate(self, key):
+        if self.is_open and self.dismissible and key in ("SELECT", "BACK", "3", "4"):
+            self.close()
+
+    def click(self, position):
+        if not self.is_open or not self.dismissible:
+            return
+        if (self.footer_rect(2).collidepoint(position)
+                or self.footer_rect(3).collidepoint(position)
+                or not self.panel_rect().collidepoint(position)):
+            self.close()
+
+    def draw(self):
+        if not self.is_open:
+            return
+        page = self.page
+        draw_modal_backdrop(page)
+        panel, summary = self.layout()
+        draw_modal_panel(page, pygame.Rect(panel.x * 3, panel.y * 3,
+                                          panel.width * 3, panel.height * 3))
+        draw_modal_header(page, panel, self.title, self.title_font,
+                          self.subtitle, self.subtitle_font)
+        rect = pygame.Rect(summary.x * 3, summary.y * 3,
+                           summary.width * 3, summary.height * 3)
+        draw_modal_label(page, self.summary, self.summary_font, WHITE, rect,
+                         rect.x + LIST_TEXT_PADDING, rect.width - 2 * LIST_TEXT_PADDING)
+        for index, label in enumerate(("", "", "SELECT", "BACK")):
+            footer = self.footer_rect(index)
+            rect = pygame.Rect(footer.x * 3, footer.y * 3, footer.width * 3, footer.height * 3)
+            page.draw_footer_panel(label, rect, radius=18)
+            page.draw_footer_content(label, rect, WHITE)
 
 
 class ModalMenu:
@@ -271,10 +352,7 @@ class ModalMenu:
             return
         self.subtitle = subtitle
         page = self.page
-        page.app.modal_visible = True
-        shade = pygame.Surface(page.canvas.get_size(), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, 190))
-        page.canvas.blit(shade, (0, 0))
+        draw_modal_backdrop(page)
 
         panel_rect = self.panel_rect()
         panel = pygame.Rect(panel_rect.x * 3, panel_rect.y * 3,
@@ -401,10 +479,7 @@ class ListModal:
         if not self.is_open:
             return
         page = self.page
-        page.app.modal_visible = True
-        shade = pygame.Surface(page.canvas.get_size(), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, 190))
-        page.canvas.blit(shade, (0, 0))
+        draw_modal_backdrop(page)
 
         panel = self.panel_rect()
         draw_modal_panel(page, pygame.Rect(panel.x * 3, panel.y * 3,

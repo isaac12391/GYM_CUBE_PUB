@@ -10,7 +10,7 @@ class SupersetPlansPage(SettingsListPage):
 
     def activate(self):
         if not self.items():
-            self.app.say("Create a workout first")
+            self.app.inform("Supersets", "Create a workout first")
             return
         editor = self.app.pages["supersets"]
         editor.plan = self.items()[self.app.selected]
@@ -85,7 +85,7 @@ class SupersetMembersPage(SettingsListPage):
                 self.chosen.add(name)
         elif selected == len(names):
             if len(self.chosen) < 2:
-                self.app.say("Choose at least two exercises")
+                self.app.inform("Supersets", "Choose at least two exercises")
                 return
             groups = self.app.db.supersets(self.plan)
             groups.append([name for name in names if name in self.chosen])

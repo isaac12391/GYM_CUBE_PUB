@@ -115,7 +115,7 @@ class HistoryPage(ReferencePage):
 
     def open_delete_confirmation(self):
         if not self.sessions:
-            self.app.say("No workouts to delete")
+            self.app.inform("Workout history", "No workouts to delete")
             return
         self.delete_menu.open(self.sessions[self.app.selected][1])
 
@@ -125,7 +125,7 @@ class HistoryPage(ReferencePage):
             self.app.db.delete_completed_session(session_id)
         except (sqlite3.Error, ValueError):
             logging.exception("Could not delete completed workout")
-            self.app.say("Could not delete workout")
+            self.app.inform("Workout history", "Could not delete workout")
             return
         self.sessions = self.app.db.workout_history()
         self.app.history = self.app.db.recent_sets()
@@ -142,7 +142,7 @@ class HistoryPage(ReferencePage):
             self.app.db.delete_completed_session_exercise(session_id, name)
         except (sqlite3.Error, ValueError):
             logging.exception("Could not delete history exercise")
-            self.app.say("Could not delete exercise")
+            self.app.inform("Workout history", "Could not delete exercise")
             return
         self.sessions = self.app.db.workout_history()
         self.selected_session = next(session for session in self.sessions

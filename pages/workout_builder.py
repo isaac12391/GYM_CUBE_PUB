@@ -143,10 +143,10 @@ class WorkoutBuilderPage(ReferencePage):
 
     def save_workout(self):
         if not self.exercises:
-            self.app.say("Add at least one exercise")
+            self.app.inform("Workout builder", "Add at least one exercise")
             return
         if not self.editing and self.workout_name in self.app.db.workout_names():
-            self.app.say("Workout name already exists")
+            self.app.inform("Workout builder", "Workout name already exists")
             return
         groups = [[self.exercises[index].name for index in group]
                   for group in self.supersets]
@@ -242,7 +242,7 @@ class WorkoutBuilderPage(ReferencePage):
 
     def activate(self):
         if not self.exercises:
-            self.app.say("No exercise selected")
+            self.app.inform("Workout builder", "No exercise selected")
             return
         editor = self.app.pages["edit_exercise"]
         editor.begin(self.app.selected, self.exercises[self.app.selected])
@@ -250,7 +250,7 @@ class WorkoutBuilderPage(ReferencePage):
 
     def reorder_exercise(self):
         if not self.exercises:
-            self.app.say("No exercise selected")
+            self.app.inform("Workout builder", "No exercise selected")
             return
         self.reorder_modal.open(self.exercises, self.app.selected, self.workout_name)
 
@@ -267,7 +267,7 @@ class WorkoutBuilderPage(ReferencePage):
 
     def superset_exercise(self):
         if not self.exercises:
-            self.app.say("No exercise selected")
+            self.app.inform("Workout builder", "No exercise selected")
             return
         self.superset_source = self.app.selected
         self.category_target = self.superset_picker
@@ -296,7 +296,7 @@ class WorkoutBuilderPage(ReferencePage):
 
     def remove_exercise(self):
         if not self.exercises:
-            self.app.say("No exercise selected")
+            self.app.inform("Workout builder", "No exercise selected")
             return
         removed = self.app.selected
         self.exercises.pop(removed)
@@ -310,7 +310,7 @@ class WorkoutBuilderPage(ReferencePage):
 
     def add_exercise(self, name):
         if name in self.items():
-            self.app.say("Exercise already in workout")
+            self.app.inform("Workout builder", "Exercise already in workout")
             return False
         exercise = self.exercise_catalog[name]
         self.exercises.append(DraftExercise(

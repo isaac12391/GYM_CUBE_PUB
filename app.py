@@ -15,7 +15,7 @@ from pages.base import ReferencePage
 from pages.charging import ChargingPage
 from pages.notification import WorkoutStartedNotification
 from typography import FONT_SIZES, FontSettings, ui_font, using_font_settings
-from ui import MenuButton, ModalMenu, UI
+from ui import InfoModal, MenuButton, ModalMenu, UI
 from wifi import WifiMonitor
 from update_supervisor import HealthReporter, INSTALL_EXIT
 
@@ -94,6 +94,8 @@ class GymLogger(UI):
                 MenuButton("Continue workout", lambda: self.resolve_resume_prompt(0)),
                 MenuButton("End workout", lambda: self.resolve_resume_prompt(1), "destructive"),
             ), vertical=True)
+            self.info_page = ReferencePage(self)
+            self.info = InfoModal(self.info_page, "Information")
             self.start_notification = WorkoutStartedNotification(self)
         if self.resume_prompt_session is not None:
             self.resume_menu.open(self.resume_prompt_session[1])
@@ -114,7 +116,7 @@ class GymLogger(UI):
             self.db.set_font_size(size)
         except sqlite3.Error:
             logging.exception("Could not save font size")
-            self.say("Could not save font size")
+            self.inform("Settings", "Could not save font size")
             return
         self.font_settings.size = size
 
@@ -124,7 +126,7 @@ class GymLogger(UI):
             self.db.set_unit(unit)
         except sqlite3.Error:
             logging.exception("Could not save weight unit")
-            self.say("Could not save weight unit")
+            self.inform("Settings", "Could not save weight unit")
             return
         self.weight = convert_weight(self.weight, self.unit, unit)
         self.volume = convert_weight(self.volume, self.unit, unit)
@@ -140,7 +142,7 @@ class GymLogger(UI):
             self.db.set_rest_length(rest)
         except sqlite3.Error:
             logging.exception("Could not save rest setting")
-            self.say("Could not save rest setting")
+            self.inform("Settings", "Could not save rest setting")
             return
         self.rest_length = rest
 
@@ -149,7 +151,7 @@ class GymLogger(UI):
             self.db.clear_workouts_and_sessions()
         except sqlite3.Error:
             logging.exception("Could not clear workouts and sessions")
-            self.say("Could not clear workout data")
+            self.inform("Settings", "Could not clear workout data")
             return
         self.resume_prompt_session = None
         self.resume_menu.close()
@@ -201,7 +203,7 @@ class GymLogger(UI):
             self.backlight.off()
         except (GPIODeviceError, OSError) as error:
             print(f"Cannot turn off GPIO18 backlight: {error}")
-            self.say("Backlight control unavailable")
+            self.inform("Display", "Backlight control unavailable")
             return
         self.pages[self.page].cancel_input()
         self.held_adjustments.clear()
@@ -236,10 +238,21 @@ class GymLogger(UI):
         self.toast_text = text
         self.toast_until = time.time() + 1.7
 
+    def inform(self, title, summary):
+        self.pages[self.page].cancel_input()
+        self.blocked_gpio.update(self.gpio_pressed)
+        self.blocked_inputs.update(self.held_adjustments)
+        self.held_adjustments.clear()
+        self.toast_until = 0
+        self.workout_notification = False
+        self.info.title = title
+        self.info.open(summary)
+
     def go_to(self, page):
         if page not in self.pages:
             raise ValueError(f"Unknown page: {page}")
         self.pages[self.page].cancel_input()
+        self.info.close()
         self.page = page
         self.held_adjustments.clear()
         self.selected = 0
@@ -296,7 +309,7 @@ class GymLogger(UI):
     def start_group(self, group):
         pending = self.pending_exercises(group)
         if not pending:
-            self.say("All sets in this group complete")
+            self.inform("Workout", "All sets in this group complete")
             return
         index = min(pending, key=lambda index: self.completed_sets.get(
             self.exercises()[index][0], 0
@@ -307,7 +320,7 @@ class GymLogger(UI):
     def start(self, plan):
         workout = self.db.workout_exercises(plan)
         if not workout:
-            self.say("Workout has no exercises")
+            self.inform("Workout", "Workout has no exercises")
             return
         self.plan = plan
         self.active_exercises = [exercise for exercise, _ in workout]
@@ -349,7 +362,7 @@ class GymLogger(UI):
         session_id, plan, started = self.resume_prompt_session
         snapshot = self.db.session_workout(session_id)
         if snapshot is None:
-            self.say(f"Cannot resume {plan}")
+            self.inform("Workout", f"Cannot resume {plan}")
             return
 
         workout, groups = snapshot
@@ -521,6 +534,9 @@ class GymLogger(UI):
         self.go_to("history")
 
     def navigate(self, key):
+        if self.info.is_open:
+            self.info.navigate(key)
+            return
         if self.resume_prompt_session is not None:
             self.resume_menu.navigate(key)
             if not self.resume_menu.is_open:
@@ -538,6 +554,10 @@ class GymLogger(UI):
         if self.charging_visible:
             self.charging_visible = False
             self.charging_dismissed = True
+            self.blocked_inputs.add("mouse")
+            return True
+        if self.info.is_open:
+            self.info.click(position)
             self.blocked_inputs.add("mouse")
             return True
         if self.resume_prompt_session is not None:
@@ -562,6 +582,10 @@ class GymLogger(UI):
             self.charging_dismissed = True
             self.blocked_inputs.add(source)
             return True
+        if self.info.is_open:
+            self.blocked_inputs.add(source)
+            self.navigate(key)
+            return True
         if self.resume_prompt_session is None:
             if self.workout_notification:
                 self.toast_until = 0
@@ -576,7 +600,16 @@ class GymLogger(UI):
         if source in self.blocked_inputs:
             self.blocked_inputs.discard(source)
             return
+        if self.info.is_open:
+            return
         self.pages[self.page].input_up(key, source)
+
+    def mouse_up(self, position):
+        self.held_adjustments.pop("mouse", None)
+        if "mouse" in self.blocked_inputs:
+            self.blocked_inputs.discard("mouse")
+        elif not self.info.is_open:
+            self.pages[self.page].mouse_up(position)
 
     def update_charging_view(self):
         state = getattr(self.battery, "charging", None)
@@ -593,7 +626,8 @@ class GymLogger(UI):
 
     def repeat_context(self):
         page = self.pages[self.page]
-        target = (self.resume_menu if self.resume_prompt_session is not None
+        target = (self.info if self.info.is_open
+                  else self.resume_menu if self.resume_prompt_session is not None
                   else page.repeat_target())
         return self.page, target, page.repeat_state()
 
@@ -643,6 +677,11 @@ class GymLogger(UI):
                 pygame.draw.rect(self.screen, PANEL_ALT, (20, 3, 280, 27), border_radius=7)
                 self.text(self.toast_text[:31], 28, 9, self.small_font)
                 self.reference_canvas = None
+        if self.info.is_open:
+            source = self.reference_canvas if self.reference_canvas is not None else self.screen
+            pygame.transform.scale(source, self.info_page.canvas.get_size(), self.info_page.canvas)
+            self.info.draw()
+            self.info_page.present()
         if self.charging_visible:
             self.charging_page.draw(self.battery.percent, self.battery.charging)
         if self.battery is not None:
@@ -656,21 +695,31 @@ class GymLogger(UI):
     def draw_battery(self, surface):
         scale = surface.get_width() // WIDTH
         level = self.battery.percent
+        charging = self.battery.charging is True
         color = WHITE if level is None else ((238, 88, 75) if level < 20 else (55, 205, 115))
         body = pygame.Rect((WIDTH - 34) * scale, 0, 24 * scale, 12 * scale)
         body.centery = HEADER_CENTER_Y * scale
         pygame.draw.rect(surface, color, body, 2 * scale, border_radius=3 * scale)
         pygame.draw.rect(surface, color,
                          (body.right, body.y + 3 * scale, 3 * scale, 6 * scale))
-        if level is None:
+        if level is None and not charging:
             with using_font_settings(self.font_settings):
                 font = self.battery_font if scale == 1 else ui_font(12 * scale)
             text = font.render("?", True, WHITE)
             surface.blit(text, text.get_rect(center=body.center))
-        else:
+        elif level is not None:
             pygame.draw.rect(surface, color,
                              (body.x + 3 * scale, body.y + 3 * scale,
                               round(18 * scale * max(0, min(level, 100)) / 100), 6 * scale))
+        if charging:
+            pygame.draw.polygon(surface, WHITE, [
+                (body.x + 13 * scale, body.y + 3 * scale),
+                (body.x + 10 * scale, body.y + 6 * scale),
+                (body.x + 12 * scale, body.y + 6 * scale),
+                (body.x + 11 * scale, body.y + 9 * scale),
+                (body.x + 15 * scale, body.y + 5 * scale),
+                (body.x + 13 * scale, body.y + 5 * scale),
+            ])
 
     def mouse_position(self, position):
         return position
@@ -739,11 +788,7 @@ class GymLogger(UI):
                         if not dismissed and key is not None and self.repeat_context() == context:
                             self.hold_adjustment("mouse", key)
                     elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-                        self.held_adjustments.pop("mouse", None)
-                        if "mouse" in self.blocked_inputs:
-                            self.blocked_inputs.discard("mouse")
-                        else:
-                            self.pages[self.page].mouse_up(self.mouse_position(event.pos))
+                        self.mouse_up(self.mouse_position(event.pos))
                     elif event.type == pygame.MOUSEMOTION and "mouse" in self.held_adjustments:
                         key = self.held_adjustments["mouse"][0]
                         if self.movement_button(self.mouse_position(event.pos)) != key:

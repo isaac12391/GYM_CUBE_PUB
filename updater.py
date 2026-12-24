@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Callable
+from typing import Callable, Union
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -37,7 +37,15 @@ ROOT_FILES = {
     "ui.py", "wifi.py", "updater.py", "update_supervisor.py", "version.json",
     "requirements.txt",
 }
-Progress = Callable[[str], None]
+
+
+@dataclass(frozen=True)
+class DownloadProgress:
+    received: int
+    total: int | None
+
+
+Progress = Callable[[Union[str, DownloadProgress]], None]
 
 
 @dataclass(frozen=True)
@@ -107,6 +115,7 @@ def download(release: Release, destination: Path, progress: Progress) -> None:
             if total is not None and (total <= 0 or total > MAX_DOWNLOAD):
                 raise UpdateError("Release download has an invalid or excessive size")
             received = 0
+            progress(DownloadProgress(received, total))
             while True:
                 if time.monotonic() - started > 120:
                     raise UpdateError("Download timed out; please try again")
@@ -116,11 +125,14 @@ def download(release: Release, destination: Path, progress: Progress) -> None:
                 received += len(block)
                 if received > MAX_DOWNLOAD:
                     raise UpdateError("Release download is too large")
+                if total is not None and received > total:
+                    raise UpdateError("Release download exceeded its reported size")
                 output.write(block)
-                progress(f"Downloading {received * 100 // total}%" if total
-                         else f"Downloading {received // 1024} KB")
+                progress(DownloadProgress(received, total))
             if not received or (total is not None and received != total):
                 raise UpdateError("Release download was incomplete")
+            if total is None:
+                progress(DownloadProgress(received, received))
     except (URLError, TimeoutError, OSError, ValueError) as error:
         raise UpdateError("Download failed; the installed version has not changed") from error
 

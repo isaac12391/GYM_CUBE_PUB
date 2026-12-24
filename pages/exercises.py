@@ -119,7 +119,7 @@ class ExercisesPage(ReferencePage):
             self.app.session_id, exercise.name, self.app.unit
         )
         if not self.editable_sets:
-            self.app.say("No sets to edit")
+            self.app.inform("Edit sets", "No sets to edit")
             return
         self.edit_exercise_index = index
         labels = []
@@ -192,10 +192,10 @@ class ExercisesPage(ReferencePage):
 
     def add_exercise(self, name):
         if name in {exercise.name for exercise in self.app.exercises()}:
-            self.app.say("Exercise already in workout")
+            self.app.inform("Workout", "Exercise already in workout")
             return
         if name in self.app.completed_sets or name in self.app.additional_sets:
-            self.app.say("Exercise already used in this workout")
+            self.app.inform("Workout", "Exercise already used in this workout")
             return
         exercises = [*self.app.active_exercises, self.exercise_catalog[name]]
         rests = [*self.app.active_rests, self.app.rest_length]

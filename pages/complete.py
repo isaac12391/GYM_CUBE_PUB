@@ -76,7 +76,7 @@ class CompletePage(SetFlowPage):
 
     def show_chart(self):
         if not self.exercises:
-            self.app.say("No exercises recorded")
+            self.app.inform("Workout", "No exercises recorded")
             return
         self.view = "chart"
 

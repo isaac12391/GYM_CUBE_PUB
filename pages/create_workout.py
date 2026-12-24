@@ -70,7 +70,7 @@ class CreateWorkoutPage(ReferencePage):
         self.cancel_input()
         names = [name for name in self.name_options if name not in self.items()]
         if not names:
-            self.app.say("All workout names are in use")
+            self.app.inform("Create workout", "All workout names are in use")
             return
         self.name_modal.open(names)
 
