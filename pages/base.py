@@ -561,6 +561,15 @@ class SetFlowPage(ReferencePage):
         self.label_font = text_font("primary")
         self.detail_font = text_font("secondary")
 
+    @staticmethod
+    def summary_metric_layout(x, top, height, has_change):
+        content_height = 30 + 6 + 70 + (8 + 50 if has_change else 0)
+        y = top + (height - content_height) // 2
+        label = pygame.Rect(x - 210, y, 335, 30)
+        value = pygame.Rect(x - 210, label.bottom + 6, 335, 70)
+        change = pygame.Rect(x - 210, value.bottom + 8, 335, 50)
+        return label, value, change
+
     def draw_flow_frame(self, title, instruction, badge=None, show_exercise_name=True,
                         wrap_exercise_name=False, exercise_name=None):
         self.canvas.fill(HOME_BACKGROUND)

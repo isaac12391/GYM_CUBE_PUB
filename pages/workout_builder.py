@@ -1,3 +1,5 @@
+import logging
+import sqlite3
 from dataclasses import replace
 from math import ceil
 from typing import NamedTuple
@@ -102,21 +104,27 @@ class WorkoutBuilderPage(ReferencePage):
         )
         self.category_target = None
         self.reorder_modal = ExerciseReorderModal(self, self.save_reordered_exercises)
-        self.exercise_menu = ModalMenu(self, "Exercise Menu", (
+        self.exercise_menu = ModalMenu(self, "Workout Menu", (
+            MenuButton("Save Workout", self.save_workout),
             MenuButton("Add Exercise", self.open_exercise_categories),
-            MenuButton("Edit", self.activate),
+            MenuButton("Edit Exercise", self.activate),
             MenuButton("Reorder", self.reorder_exercise),
             MenuButton("Superset", self.superset_exercise),
             MenuButton("Remove", self.remove_exercise, "destructive"),
-            MenuButton("Back", self.open_exit_menu),
+            MenuButton("Exit", self.exit_to_home),
         ), vertical=True)
         self.exercise_menu_buttons = self.exercise_menu.buttons
         self.exit_menu = ModalMenu(self, "Save Workout?", (
-            MenuButton("Save", self.save_workout),
-            MenuButton("Discard", self.discard_workout, "destructive"),
+            MenuButton("Save", lambda: self.save_workout(self.exit_destination)),
+            MenuButton("Discard", lambda: self.discard_workout(self.exit_destination),
+                       "destructive"),
+            MenuButton("Stay"),
         ), vertical=True)
         self.menu_button = TapHoldButton(self.open_exercise_menu, self.open_exit_menu)
         self.press_source = None
+        self.exit_destination = "create_workout"
+        self.initial_exercises = ()
+        self.initial_supersets = ()
 
     def begin(self, name, editing=False):
         self.workout_name = name
@@ -139,9 +147,12 @@ class WorkoutBuilderPage(ReferencePage):
             [names.index(name) for name in group]
             for group in self.app.db.supersets(name)
         ] if editing else []
+        self.initial_exercises = tuple(self.exercises)
+        self.initial_supersets = tuple(tuple(group) for group in self.supersets)
+        self.exit_destination = "create_workout"
         self.superset_source = None
 
-    def save_workout(self):
+    def save_workout(self, destination="create_workout"):
         if not self.exercises:
             self.app.inform("Workout builder", "Add at least one exercise")
             return
@@ -150,12 +161,17 @@ class WorkoutBuilderPage(ReferencePage):
             return
         groups = [[self.exercises[index].name for index in group]
                   for group in self.supersets]
-        self.app.db.save_workout(self.workout_name, self.exercises, groups)
-        self.app.go_to("create_workout")
+        try:
+            self.app.db.save_workout(self.workout_name, self.exercises, groups)
+        except (sqlite3.Error, ValueError):
+            logging.exception("Could not save workout")
+            self.app.inform("Workout builder", "Could not save workout")
+            return
+        self.app.go_to(destination)
         self.app.say("Workout saved")
 
-    def discard_workout(self):
-        self.app.go_to("create_workout")
+    def discard_workout(self, destination="create_workout"):
+        self.app.go_to(destination)
 
     def items(self):
         return [exercise[0] for exercise in self.exercises]
@@ -339,17 +355,26 @@ class WorkoutBuilderPage(ReferencePage):
 
     def open_exercise_menu(self):
         self.exercise_menu.buttons = (
-            self.exercise_menu_buttons[0],
+            *self.exercise_menu_buttons[:2],
             *(replace(button, enabled=bool(self.exercises))
-              for button in self.exercise_menu_buttons[1:-1]),
+              for button in self.exercise_menu_buttons[2:-1]),
             self.exercise_menu_buttons[-1],
         )
         subtitle = self.exercises[self.app.selected][0] if self.exercises else "No exercises"
         self.exercise_menu.open(subtitle)
 
-    def open_exit_menu(self):
+    def open_exit_menu(self, destination="create_workout"):
         self.cancel_input()
+        self.exit_destination = destination
         self.exit_menu.open(self.workout_name)
+
+    def exit_to_home(self):
+        changed = (tuple(self.exercises) != self.initial_exercises
+                   or tuple(tuple(group) for group in self.supersets) != self.initial_supersets)
+        if changed:
+            self.open_exit_menu("home")
+        else:
+            self.app.go_to("home")
 
     def input_down(self, key, source):
         if key == "4" and self.repeat_target() is self:
@@ -516,8 +541,8 @@ class WorkoutBuilderPage(ReferencePage):
 
         self.draw_list_scroll_indicators([(groups.index(group), rect) for group, rect in rows],
                                          len(groups))
-        self.draw_footer(("UP", "DOWN", "+", "MENU/SAVE"))
-        self.draw_footer_hold_progress(3, self.menu_button, "MENU/SAVE")
+        self.draw_footer(("UP", "DOWN", "+", "MENU"))
+        self.draw_footer_hold_progress(3, self.menu_button, "MENU")
         subtitle = self.exercises[self.app.selected][0] if self.exercises else "No exercises"
         self.exercise_menu.draw(subtitle)
         self.category_picker.draw()

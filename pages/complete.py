@@ -16,6 +16,7 @@ class CompletePage(SetFlowPage):
     def __init__(self, app):
         super().__init__(app)
         self.metric_font = text_font("result")
+        self.metric_label_font = text_font("caption")
         self.delta_font = text_font("caption")
         self.small_font = text_font("caption")
         self.sessions = []
@@ -213,20 +214,23 @@ class CompletePage(SetFlowPage):
         pygame.draw.line(self.canvas, self.border, (36, 375), (924, 375), 3)
         values = (f"{session[3] // 60} min", str(session[4]), str(session[5]),
                   f"{session[6]:,.1f}".rstrip("0").rstrip(".") + f" {self.app.unit}")
-        for index, value in enumerate(values):
+        labels = ("DURATION", "EXERCISES", "SETS", "VOLUME")
+        for index, (label, value) in enumerate(zip(labels, values)):
             x = 240 + 480 * (index % 2)
-            y = 185 + 225 * (index // 2)
-            value_rect = pygame.Rect(x - 210, y, 335, 100)
+            delta = None
+            suffix = " min" if index == 0 else f" {self.app.unit}" if index == 3 else ""
+            if previous is not None:
+                delta = (session[3] // 60 - previous[3] // 60 if index == 0
+                         else session[index + 3] - previous[index + 3])
+            label_rect, value_rect, change_rect = self.summary_metric_layout(
+                x, 150 + 225 * (index // 2), 225, bool(delta)
+            )
+            self.fitted_text(label, self.metric_label_font, self.muted, label_rect,
+                             centered=True)
             self.draw_summary_icon(index, x + 180, value_rect.centery)
             self.fitted_text(value, self.metric_font, WHITE, value_rect, centered=True)
-            if previous is not None:
-                if index == 0:
-                    delta = session[3] // 60 - previous[3] // 60
-                    suffix = " min"
-                else:
-                    delta = session[index + 3] - previous[index + 3]
-                    suffix = f" {self.app.unit}" if index == 3 else ""
-                self.draw_delta(delta, suffix, pygame.Rect(x - 210, y + 115, 335, 50))
+            if delta is not None:
+                self.draw_delta(delta, suffix, change_rect)
         self.draw_footer(("", "", "CHART", "HOME"), disabled=(0, 1))
 
     def draw_delta(self, delta, suffix, rect):

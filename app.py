@@ -324,6 +324,16 @@ class GymLogger(UI):
         self.prepare_exercise(index)
         self.go_to("workout")
 
+    def start_or_continue(self, plan):
+        session = next((session for session in self.db.unfinished_sessions()
+                        if session[1] == plan), None)
+        if session is None:
+            self.start(plan)
+        elif session[0] == self.session_id:
+            self.show_exercises()
+        else:
+            self.continue_unfinished_workout(session)
+
     def start(self, plan):
         workout = self.db.workout_exercises(plan)
         if not workout:

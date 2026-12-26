@@ -38,15 +38,7 @@ class WorkoutsPage(ReferencePage):
 
     def activate(self):
         if self.items():
-            plan = self.items()[self.app.selected]
-            session = next((session for session in self.app.db.unfinished_sessions()
-                            if session[1] == plan), None)
-            if session is None:
-                self.app.start(plan)
-            elif session[0] == self.app.session_id:
-                self.app.show_exercises()
-            else:
-                self.app.continue_unfinished_workout(session)
+            self.app.start_or_continue(self.items()[self.app.selected])
         else:
             self.app.inform("Workout", "Create a workout first")
 

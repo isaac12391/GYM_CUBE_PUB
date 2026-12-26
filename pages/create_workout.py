@@ -29,9 +29,10 @@ class CreateWorkoutPage(ReferencePage):
         self.name_modal = ListModal(
             self, "Select Workout Name", self.name_options, self.choose_name
         )
-        self.workout_menu = ModalMenu(self, "Workout Menu", (
-            MenuButton("Edit", self.edit_selected),
-            MenuButton("Delete", self.delete_selected, "destructive"),
+        self.workout_menu = ModalMenu(self, "Workout Actions", (
+            MenuButton("Start Workout", self.open_selected),
+            MenuButton("Edit Workout", self.edit_selected),
+            MenuButton("Delete Workout", self.delete_selected, "destructive"),
         ), vertical=True)
         self.workout_menu_buttons = self.workout_menu.buttons
         self.delete_menu = ModalMenu(self, "Delete Workout?", (
@@ -71,19 +72,24 @@ class CreateWorkoutPage(ReferencePage):
         self.name_modal.open(names)
 
     def open_workout_menu(self):
+        items = self.items()
+        plan = items[self.app.selected] if items else ""
+        active = any(session[1] == plan for session in self.app.db.unfinished_sessions())
         self.workout_menu.buttons = (
-            self.workout_menu_buttons if self.items()
-            else tuple(replace(button, enabled=False)
-                       for button in self.workout_menu_buttons)
+            replace(self.workout_menu_buttons[0],
+                    label="Continue Workout" if active else "Start Workout",
+                    enabled=bool(items)),
+            *(replace(button, enabled=bool(items))
+              for button in self.workout_menu_buttons[1:]),
         )
-        self.workout_menu.open(self.items()[self.app.selected] if self.items() else "")
+        self.workout_menu.open(plan)
 
     def activate(self):
-        self.open_selected()
+        self.open_workout_menu()
 
     def open_selected(self):
         if self.items():
-            self.app.start(self.items()[self.app.selected])
+            self.app.start_or_continue(self.items()[self.app.selected])
 
     def choose_name(self, name):
         self.app.pages["workout_builder"].begin(name)
@@ -133,7 +139,7 @@ class CreateWorkoutPage(ReferencePage):
         for index, rect in self.menu_rects():
             if rect.collidepoint(position):
                 self.app.selected = index
-                self.open_selected()
+                self.open_workout_menu()
                 return
         for index, rect in enumerate(self.shortcut_rect(i) for i in range(4)):
             if rect.collidepoint(position):
@@ -172,7 +178,7 @@ class CreateWorkoutPage(ReferencePage):
         if key == "BACK":
             self.app.go_to("home")
         elif key == "SELECT":
-            self.open_selected()
+            self.open_workout_menu()
         elif key == "3":
             self.open_names()
         elif key == "4":

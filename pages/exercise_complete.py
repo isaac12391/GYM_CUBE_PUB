@@ -15,6 +15,7 @@ class ExerciseCompletePage(SetFlowPage):
     def __init__(self, app):
         super().__init__(app)
         self.metric_font = text_font("result")
+        self.metric_label_font = text_font("caption")
         self.change_font = text_font("caption")
         self.current_sets = []
         self.previous_sets = []
@@ -107,16 +108,20 @@ class ExerciseCompletePage(SetFlowPage):
             weight - old_weight if weight is not None and old_weight is not None else None,
             volume - old_volume if volume is not None and old_volume is not None else None,
         )
+        labels = ("SETS", "LAST REPS", "LAST WEIGHT", "VOLUME")
         pygame.draw.line(self.canvas, self.border, (480, 125), (480, 605), 3)
         pygame.draw.line(self.canvas, self.border, (36, 365), (924, 365), 3)
-        for index, (value, change) in enumerate(zip(values, changes)):
+        for index, (label, value, change) in enumerate(zip(labels, values, changes)):
             x = 240 + 480 * (index % 2)
-            y = 170 + 240 * (index // 2)
-            value_rect = pygame.Rect(x - 210, y, 335, 100)
+            label_rect, value_rect, change_rect = self.summary_metric_layout(
+                x, 125 + 240 * (index // 2), 240, bool(change)
+            )
+            self.fitted_text(label, self.metric_label_font, self.muted, label_rect,
+                             centered=True)
             self.draw_metric_icon(index, x + 180, value_rect.centery)
             self.fitted_text(value, self.metric_font, WHITE, value_rect, centered=True)
             if index and previous and current:
-                self.draw_change(value_rect.centerx, y + 115, change,
+                self.draw_change(value_rect.centerx, change_rect.y, change,
                                  app.unit if index > 1 else "")
 
         self.draw_footer(("", "", "Add Set", "SELECT"), disabled=(0, 1))
