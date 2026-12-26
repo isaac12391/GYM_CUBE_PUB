@@ -7,7 +7,7 @@ from pages.history import HistoryPage
 from pages.home import HomePage
 from pages.progress import ProgressPage
 from pages.rest import RestPage
-from pages.settings import SettingsPage, SystemSettingsPage
+from pages.settings import BodyWeightPage, SettingsPage, SystemSettingsPage
 from pages.supersets import SupersetMembersPage, SupersetPlansPage, SupersetsPage
 from pages.workout import HistorySetPage, WorkoutPage
 from pages.workout_builder import WorkoutBuilderPage
@@ -34,6 +34,7 @@ def create_pages(app):
         "wifi": WifiPage(app),
         "updates": UpdatesPage(app),
         "system_settings": SystemSettingsPage(app),
+        "body_weight": BodyWeightPage(app),
         "superset_plans": SupersetPlansPage(app),
         "supersets": SupersetsPage(app),
         "superset_members": SupersetMembersPage(app),

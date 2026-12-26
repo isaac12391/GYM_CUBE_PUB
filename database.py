@@ -1,11 +1,13 @@
 """SQLite storage, compatible with existing gym_logger.db files."""
 
 import json
+import math
 import sqlite3
 from datetime import datetime
 from itertools import groupby
 
 from config import DATABASE, PLANS, Exercise
+from progression import WorkoutAward, workout_xp
 
 
 KG_PER_LB = 0.45359237
@@ -74,6 +76,12 @@ class GymDatabase:
                 name TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS experience_awards(
+                id INTEGER PRIMARY KEY,
+                session_id INTEGER UNIQUE,
+                xp INTEGER NOT NULL,
+                volume_kg REAL NOT NULL
+            );
             """
         )
         with self._connection:
@@ -132,6 +140,27 @@ class GymDatabase:
                 "INSERT OR REPLACE INTO settings(name, value) VALUES (?, ?)", ("unit", unit)
             )
 
+    def body_weight(self, unit="kg"):
+        row = self._connection.execute(
+            "SELECT value FROM settings WHERE name = ?", ("body_weight_kg",)
+        ).fetchone()
+        if row is None:
+            return None
+        weight = float(row[0])
+        if not math.isfinite(weight) or weight <= 0:
+            raise ValueError("Invalid saved body weight")
+        return convert_weight(weight, "kg", unit)
+
+    def set_body_weight(self, weight, unit):
+        if not math.isfinite(weight) or weight <= 0:
+            raise ValueError("Body weight must be positive and finite")
+        kg = convert_weight(weight, unit, "kg")
+        with self._connection:
+            self._connection.execute(
+                "INSERT OR REPLACE INTO settings(name, value) VALUES (?, ?)",
+                ("body_weight_kg", str(kg)),
+            )
+
     def rest_length(self):
         row = self._connection.execute(
             "SELECT value FROM settings WHERE name = ?", ("rest_length",)
@@ -152,8 +181,8 @@ class GymDatabase:
 
     def clear_workouts_and_sessions(self):
         with self._connection:
-            for table in ("sets", "session_workout_data", "sessions", "superset_members",
-                          "workout_exercises", "workouts"):
+            for table in ("experience_awards", "sets", "session_workout_data", "sessions",
+                          "superset_members", "workout_exercises", "workouts"):
                 self._connection.execute(f"DELETE FROM {table}")
 
     @staticmethod
@@ -310,6 +339,41 @@ class GymDatabase:
                 (datetime.now().isoformat(timespec="seconds"), seconds, session_id),
             )
 
+    def experience(self):
+        return self._connection.execute(
+            "SELECT COALESCE(SUM(xp), 0) FROM experience_awards"
+        ).fetchone()[0]
+
+    def finish_session_with_experience(self, session_id, seconds):
+        with self._connection:
+            cursor = self._connection.execute(
+                "UPDATE sessions SET finished = ?, seconds = ? "
+                "WHERE id = ? AND finished IS NULL",
+                (datetime.now().isoformat(timespec="seconds"), seconds, session_id),
+            )
+            if cursor.rowcount != 1:
+                exists = self._connection.execute(
+                    "SELECT 1 FROM sessions WHERE id = ?", (session_id,)
+                ).fetchone()
+                if exists is None:
+                    raise ValueError(f"No session {session_id}")
+                return None
+            snapshot = self.session_workout(session_id)
+            kinds = ({exercise.name: exercise.kind for exercise, _ in snapshot[0]}
+                     if snapshot else {})
+            catalog = {exercise.name: exercise.kind
+                       for exercises in PLANS.values() for exercise in exercises}
+            rows = self.session_sets(session_id, "kg")
+            sets = [(name, kinds.get(name, catalog.get(name, "weight_reps")), weight, reps)
+                    for name, _, weight, reps in rows]
+            xp, volume = workout_xp(sets, self.body_weight())
+            previous = self.experience()
+            self._connection.execute(
+                "INSERT INTO experience_awards(session_id, xp, volume_kg) VALUES (?, ?, ?)",
+                (session_id, xp, volume),
+            )
+            return WorkoutAward(xp, volume, previous, previous + xp)
+
     def finish_unfinished_sessions(self):
         now = datetime.now()
         finished = now.isoformat(timespec="seconds")
@@ -345,6 +409,10 @@ class GymDatabase:
             )
             if cursor.rowcount != 1:
                 raise ValueError(f"No completed session {session_id}")
+            self._connection.execute(
+                "UPDATE experience_awards SET session_id = NULL WHERE session_id = ?",
+                (session_id,),
+            )
             self._connection.execute("DELETE FROM sets WHERE session_id = ?", (session_id,))
             self._connection.execute(
                 "DELETE FROM session_workout_data WHERE session_id = ?", (session_id,)

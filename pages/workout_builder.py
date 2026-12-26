@@ -236,10 +236,6 @@ class WorkoutBuilderPage(ReferencePage):
                 rows.append((index, pygame.Rect(rect.x, top, rect.width, bottom - top)))
         return rows
 
-    @staticmethod
-    def shortcut_rect(index):
-        return pygame.Rect(2 + index * 80, 203, 77, 35)
-
     def activate(self):
         if not self.exercises:
             self.app.inform("Workout builder", "No exercise selected")

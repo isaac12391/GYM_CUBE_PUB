@@ -4,6 +4,7 @@ import pygame
 
 from config import WHITE
 from pages.base import SetFlowPage
+from progression import strength_ratio
 from typography import text_font
 from ui import ListModal, MenuButton, ModalMenu, TapHoldButton
 
@@ -22,6 +23,7 @@ class CompletePage(SetFlowPage):
         self.exercises = []
         self.exercise_index = 0
         self.records = []
+        self.strength = None
         self.range_index = 0
         self.metric_index = 1
         self.view = "summary"
@@ -61,6 +63,7 @@ class CompletePage(SetFlowPage):
                 self.app.unit,
             ) if self.exercises else []
         )
+        self.strength = self.exercise_strength() if self.exercises else None
 
     def set_range(self, option):
         self.range_index = self.ranges.index(option)
@@ -241,6 +244,18 @@ class CompletePage(SetFlowPage):
         limit = (6, 12, 24, None)[self.range_index]
         return self.records[-limit:] if limit else self.records
 
+    def exercise_strength(self):
+        body_weight = self.app.db.body_weight()
+        if body_weight is None:
+            return None
+        name = self.exercises[self.exercise_index][0]
+        sets = self.app.db.session_exercise_sets(
+            self.sessions[self.session_index][0], name, "kg"
+        )
+        best = max((weight * (1 + min(reps, 12) / 30)
+                    for _, _, weight, reps in sets), default=0)
+        return strength_ratio(name, best, body_weight)
+
     def draw_chart(self):
         name = self.exercises[self.exercise_index][0]
         self.draw_list_header(name, f"{self.exercise_index + 1} / {len(self.exercises)}",
@@ -278,9 +293,14 @@ class CompletePage(SetFlowPage):
                     self.fitted_text(str(index + 1), self.small_font, self.muted,
                                      pygame.Rect(point[0] - 25, 480, 50, 36), centered=True)
         metric_label = "Volume" if self.metric_index == 1 else "Max Weight"
+        ratio = self.strength
+        metric_width = 500 if ratio is not None else 798
         self.fitted_text(f"{metric_label} ({self.app.unit})  -  {self.ranges[self.range_index]}",
-                         self.small_font, self.muted, pygame.Rect(120, 112, 798, 36),
+                         self.small_font, self.muted, pygame.Rect(120, 112, metric_width, 36),
                          centered=True)
+        if ratio is not None:
+            self.fitted_text(f"Strength {ratio:.0%}", self.small_font, self.accent,
+                             pygame.Rect(630, 112, 288, 36), centered=True)
         self.fitted_text("Session", self.small_font, self.muted,
                          pygame.Rect(120, 516, 798, 36), centered=True)
         if len(self.records) >= 2:

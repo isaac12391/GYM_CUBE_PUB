@@ -13,7 +13,8 @@ from database import GymDatabase, convert_weight
 from pages import create_pages
 from pages.base import ReferencePage
 from pages.charging import ChargingPage
-from pages.notification import WorkoutStartedNotification
+from pages.notification import (LevelUpNotification, WorkoutProgressNotification,
+                                WorkoutStartedNotification)
 from typography import FONT_SIZES, FontSettings, ui_font, using_font_settings
 from ui import InfoModal, MenuButton, ModalMenu, UI
 from wifi import WifiMonitor
@@ -62,6 +63,8 @@ class GymLogger(UI):
         self.history = []
         self.toast_text = ""
         self.workout_notification = False
+        self.workout_award = None
+        self.progress_notification = None
         self.toast_until = 0
         self.button_events = SimpleQueue()
         self.held_adjustments = {}
@@ -97,6 +100,8 @@ class GymLogger(UI):
             self.info_page = ReferencePage(self)
             self.info = InfoModal(self.info_page, "Information")
             self.start_notification = WorkoutStartedNotification(self)
+            self.progress_notification_page = WorkoutProgressNotification(self)
+            self.level_up_notification_page = LevelUpNotification(self)
         if self.resume_prompt_session is not None:
             self.resume_menu.open(self.resume_prompt_session[1])
         if enable_gpio:
@@ -256,7 +261,9 @@ class GymLogger(UI):
         self.page = page
         self.held_adjustments.clear()
         self.selected = 0
-        if page == "history":
+        if page == "home":
+            self.pages["home"].refresh()
+        elif page == "history":
             self.pages["history"].refresh()
         if self.workout_notification:
             self.toast_until = 0
@@ -506,9 +513,23 @@ class GymLogger(UI):
 
     def finish(self, destination="complete"):
         if self.session_id:
-            self.db.finish_session(self.session_id, int(time.time() - self.started))
+            award = self.db.finish_session_with_experience(
+                self.session_id, int(time.time() - self.started)
+            )
+        else:
+            award = None
         self.go_to(destination)
         self.rest_end = 0
+        if award is not None:
+            self.workout_award = award
+            self.progress_notification = "progress"
+
+    def dismiss_progress_notification(self):
+        if self.progress_notification == "progress" and self.workout_award.leveled_up:
+            self.progress_notification = "level_up"
+        else:
+            self.progress_notification = None
+            self.workout_award = None
 
     def cancel_workout(self):
         if self.session_id:
@@ -541,6 +562,10 @@ class GymLogger(UI):
         self.go_to("history")
 
     def navigate(self, key):
+        if self.progress_notification:
+            if key in ("3", "4", "SELECT", "BACK"):
+                self.dismiss_progress_notification()
+            return
         if self.info.is_open:
             self.info.navigate(key)
             return
@@ -561,6 +586,11 @@ class GymLogger(UI):
         if self.charging_visible:
             self.charging_visible = False
             self.charging_dismissed = True
+            self.blocked_inputs.add("mouse")
+            return True
+        if self.progress_notification:
+            if self.progress_notification_page.button_rect.collidepoint(position):
+                self.dismiss_progress_notification()
             self.blocked_inputs.add("mouse")
             return True
         if self.info.is_open:
@@ -588,6 +618,10 @@ class GymLogger(UI):
             self.charging_visible = False
             self.charging_dismissed = True
             self.blocked_inputs.add(source)
+            return True
+        if self.progress_notification:
+            self.blocked_inputs.add(source)
+            self.navigate(key)
             return True
         if self.info.is_open:
             self.blocked_inputs.add(source)
@@ -684,6 +718,10 @@ class GymLogger(UI):
                 pygame.draw.rect(self.screen, PANEL_ALT, (20, 3, 280, 27), border_radius=7)
                 self.text(self.toast_text[:31], 28, 9, self.small_font)
                 self.reference_canvas = None
+        if self.progress_notification == "progress":
+            self.progress_notification_page.draw(self.workout_award)
+        elif self.progress_notification == "level_up":
+            self.level_up_notification_page.draw(self.workout_award.level)
         if self.info.is_open:
             source = self.reference_canvas if self.reference_canvas is not None else self.screen
             pygame.transform.scale(source, self.info_page.canvas.get_size(), self.info_page.canvas)

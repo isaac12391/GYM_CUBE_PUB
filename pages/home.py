@@ -4,7 +4,11 @@ import pygame
 
 from config import HOME_BACKGROUND, HOME_BLUE, HOME_TILE, WHITE
 from pages.base import ReferencePage
+from progression import level_for_experience
 from typography import text_font
+
+
+LEVEL_GOLD = (218, 188, 104)
 
 
 class HomePage(ReferencePage):
@@ -15,6 +19,11 @@ class HomePage(ReferencePage):
         self.heading_font = text_font("title")
         self.label_font = text_font("primary")
         self.detail_font = text_font("secondary")
+        self.level_font = text_font("caption")
+        self.refresh()
+
+    def refresh(self):
+        self.level = level_for_experience(self.app.db.experience())
 
     def items(self):
         return ["Start Workout", "Create Workout", "History", "Settings"]
@@ -59,6 +68,13 @@ class HomePage(ReferencePage):
         status = self.header_rect(900, 54, 54)
         if self.app.battery is not None:
             status.move_ip(-129, 0)
+        level = f"LV {self.level}"
+        right = status.left - 24
+        title_right = 96 + self.heading_font.size("GYM CUBE")[0] + 24
+        width = min(self.level_font.size(level)[0] + 48, right - title_right)
+        badge = self.header_rect(right - width, width, 54)
+        self.panel(badge, HOME_BLUE, LEVEL_GOLD, radius=27, width=3)
+        self.fitted_text(level, self.level_font, LEVEL_GOLD, badge.inflate(-18, 0), centered=True)
         connected = getattr(self.app.wifi_monitor, "connected", None)
         color = ((27, 241, 94) if connected is True else
                  (238, 88, 75) if connected is False else (165, 175, 180))

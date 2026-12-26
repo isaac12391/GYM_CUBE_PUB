@@ -1,10 +1,13 @@
+import logging
 import math
+import sqlite3
 
 import pygame
 
-from config import HOME_BLUE, HOME_TILE, WHITE
-from pages.base import ListPage, ReferencePage, visible_list_rows
-from typography import LIST_TEXT_PADDING
+from config import HOME_BACKGROUND, HOME_BLUE, HOME_TILE, WHITE
+from database import convert_weight
+from pages.base import ListPage, ReferencePage, SetFlowPage, visible_list_rows
+from typography import LIST_TEXT_PADDING, text_font
 from ui import MenuButton, ModalMenu
 
 
@@ -152,9 +155,12 @@ class SystemSettingsPage(SettingsListPage):
 
     def items(self):
         app = self.app
+        weight = app.db.body_weight(app.unit)
+        weight_label = "Not set" if weight is None else f"{weight:.1f} {app.unit}"
         return [
             f"Units: {app.unit}", f"Rest: {app.rest_length // 60} min",
             "Button controls", "About", f"Font size: {app.font_settings.size}",
+            f"Body weight: {weight_label}",
         ]
 
     def activate(self):
@@ -167,5 +173,52 @@ class SystemSettingsPage(SettingsListPage):
             app.inform("Button controls", "Up / Down / Select / Back")
         elif app.selected == 3:
             app.inform("About", "GYM CUBE - PiTFT")
-        else:
+        elif app.selected == 4:
             app.cycle_font_size()
+        else:
+            app.pages["body_weight"].begin()
+            app.go_to("body_weight")
+
+
+class BodyWeightPage(SetFlowPage):
+    back_page = "system_settings"
+    repeat_keys = ("1", "2", "UP", "DOWN", "LEFT", "RIGHT")
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.value_font = text_font("result")
+        self.detail_font = text_font("secondary")
+        self.weight = 0.0
+
+    def begin(self):
+        saved = self.app.db.body_weight(self.app.unit)
+        self.weight = round(saved if saved is not None
+                            else convert_weight(70, "kg", self.app.unit), 1)
+
+    def navigate(self, key):
+        if key in ("1", "DOWN", "LEFT"):
+            self.weight = round(max(0.5, self.weight - 0.5), 1)
+        elif key in ("2", "UP", "RIGHT"):
+            self.weight = round(min(1000, self.weight + 0.5), 1)
+        elif key in ("3", "SELECT"):
+            try:
+                self.app.db.set_body_weight(self.weight, self.app.unit)
+            except sqlite3.Error:
+                logging.exception("Could not save body weight")
+                self.app.inform("Settings", "Could not save body weight")
+                return
+            self.app.go_to("system_settings")
+            self.app.selected = 5
+        elif key in ("4", "BACK"):
+            self.app.go_to("system_settings")
+            self.app.selected = 5
+
+    def draw(self):
+        self.canvas.fill(HOME_BACKGROUND)
+        self.draw_header("BODY WEIGHT")
+        self.text(f"{self.weight:.1f} {self.app.unit}", self.value_font, WHITE,
+                  (480, 245), centered=True)
+        self.text("Used for future workout XP", self.detail_font, self.muted,
+                  (480, 390), centered=True)
+        self.draw_footer(("-", "+", "SAVE", "BACK"))
+        self.present()

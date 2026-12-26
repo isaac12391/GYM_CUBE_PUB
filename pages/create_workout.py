@@ -48,10 +48,6 @@ class CreateWorkoutPage(ReferencePage):
     def row_rect(index):
         return pygame.Rect(2, 43 + index * 53, 316, 46)
 
-    @staticmethod
-    def shortcut_rect(index):
-        return pygame.Rect(2 + index * 80, 210, 77, 28)
-
     def menu_rects(self):
         heights = [
             self.paired_list_height(plan, self.plan_details(plan),
